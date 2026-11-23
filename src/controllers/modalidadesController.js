@@ -1,51 +1,77 @@
-// Controller: as regras de cada operação do recurso "modalidades".
-import { modalidades } from '../data/modalidades.js';
+// Controller: as regras de cada operação do recurso "modalidades". Os dados vêm do banco (Prisma).
+import { prisma } from '../lib/prisma.js';
 
-export function listar(req, res) {
+function lerId(req, res) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ erro: 'O id precisa ser um número' });
+    return null;
+  }
+  return id;
+}
+
+// GET /api/modalidades
+export async function listar(req, res) {
+  const modalidades = await prisma.modalidade.findMany({ orderBy: { id: 'asc' } });
   res.json(modalidades);
 }
 
-export function buscarPorId(req, res) {
-  const id = Number(req.params.id);
-  const modalidade = modalidades.find((m) => m.id === id);
+// GET /api/modalidades/:id
+export async function buscarPorId(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const modalidade = await prisma.modalidade.findUnique({ where: { id } });
   if (!modalidade) {
     return res.status(404).json({ erro: 'Modalidade não encontrada' });
   }
   res.json(modalidade);
 }
 
-export function criar(req, res) {
+// POST /api/modalidades
+export async function criar(req, res) {
   const { nome } = req.body ?? {};
   if (!nome || !String(nome).trim()) {
     return res.status(400).json({ erro: 'O campo nome é obrigatório' });
   }
-  const novoId = modalidades.length ? Math.max(...modalidades.map((m) => m.id)) + 1 : 1;
-  const nova = { id: novoId, nome: String(nome).trim() };
-  modalidades.push(nova);
+  const nova = await prisma.modalidade.create({
+    data: { nome: String(nome).trim() },
+  });
   res.status(201).json(nova);
 }
 
-export function atualizar(req, res) {
-  const id = Number(req.params.id);
-  const posicao = modalidades.findIndex((m) => m.id === id);
-  if (posicao === -1) {
+// PUT /api/modalidades/:id
+export async function atualizar(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const existente = await prisma.modalidade.findUnique({ where: { id } });
+  if (!existente) {
     return res.status(404).json({ erro: 'Modalidade não encontrada' });
   }
-  const dados = req.body ?? {};
-  if (dados.nome !== undefined && !String(dados.nome).trim()) {
+
+  const { nome } = req.body ?? {};
+  if (nome !== undefined && !String(nome).trim()) {
     return res.status(400).json({ erro: 'O campo nome não pode ficar vazio' });
   }
-  const atualizada = { ...modalidades[posicao], ...dados, id };
-  modalidades[posicao] = atualizada;
+
+  const atualizada = await prisma.modalidade.update({
+    where: { id },
+    data: nome !== undefined ? { nome: String(nome).trim() } : {},
+  });
   res.json(atualizada);
 }
 
-export function excluir(req, res) {
-  const id = Number(req.params.id);
-  const posicao = modalidades.findIndex((m) => m.id === id);
-  if (posicao === -1) {
+// DELETE /api/modalidades/:id
+export async function excluir(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const existente = await prisma.modalidade.findUnique({ where: { id } });
+  if (!existente) {
     return res.status(404).json({ erro: 'Modalidade não encontrada' });
   }
-  modalidades.splice(posicao, 1);
+
+  await prisma.modalidade.delete({ where: { id } });
   res.status(204).send();
 }

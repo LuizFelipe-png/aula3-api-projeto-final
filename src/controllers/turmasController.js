@@ -1,21 +1,32 @@
-// Controller: as regras de cada operação do recurso "turmas".
-import { turmas } from '../data/turmas.js';
-import { modalidades } from '../data/modalidades.js';
+// Controller: as regras de cada operação do recurso "turmas". Os dados vêm do banco (Prisma).
+import { prisma } from '../lib/prisma.js';
 
-function agora() {
-  // formato igual ao dos dados: "2026-01-01 15:57"
-  return new Date().toISOString().slice(0, 16).replace('T', ' ');
+function lerId(req, res) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ erro: 'O id precisa ser um número' });
+    return null;
+  }
+  return id;
+}
+
+async function modalidadeExiste(modalidadeId) {
+  const modalidade = await prisma.modalidade.findUnique({ where: { id: modalidadeId } });
+  return modalidade !== null;
 }
 
 // GET /api/turmas
-export function listar(req, res) {
+export async function listar(req, res) {
+  const turmas = await prisma.turma.findMany({ orderBy: { id: 'asc' } });
   res.json(turmas);
 }
 
 // GET /api/turmas/:id
-export function buscarPorId(req, res) {
-  const id = Number(req.params.id);
-  const turma = turmas.find((t) => t.id === id);
+export async function buscarPorId(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const turma = await prisma.turma.findUnique({ where: { id } });
   if (!turma) {
     return res.status(404).json({ erro: 'Turma não encontrada' });
   }
@@ -23,7 +34,7 @@ export function buscarPorId(req, res) {
 }
 
 // POST /api/turmas
-export function criar(req, res) {
+export async function criar(req, res) {
   const { diaSemana, horario, instrutor, vagas, status, modalidadeId } = req.body ?? {};
   if (!diaSemana || !horario || !instrutor) {
     return res.status(400).json({ erro: 'Os campos diaSemana, horario e instrutor são obrigatórios' });
@@ -31,31 +42,33 @@ export function criar(req, res) {
   if (vagas !== undefined && (!Number.isInteger(vagas) || vagas < 0)) {
     return res.status(400).json({ erro: 'O campo vagas deve ser um número inteiro maior ou igual a 0' });
   }
-  if (modalidadeId !== undefined && !modalidades.some((m) => m.id === modalidadeId)) {
+  if (modalidadeId !== undefined && modalidadeId !== null && !(await modalidadeExiste(modalidadeId))) {
     return res.status(400).json({ erro: 'modalidadeId não corresponde a uma modalidade existente' });
   }
-  const novoId = turmas.length ? Math.max(...turmas.map((t) => t.id)) + 1 : 1;
-  const nova = {
-    id: novoId,
-    diaSemana,
-    horario,
-    instrutor,
-    vagas: vagas ?? 10,
-    status: status ?? 'ativa',
-    modalidadeId: modalidadeId ?? null,
-    criadoEm: agora(),
-  };
-  turmas.push(nova);
+
+  const nova = await prisma.turma.create({
+    data: {
+      diaSemana,
+      horario,
+      instrutor,
+      vagas: vagas ?? 10,
+      status: status ?? 'ativa',
+      modalidadeId: modalidadeId ?? null,
+    },
+  });
   res.status(201).json(nova);
 }
 
 // PUT /api/turmas/:id
-export function atualizar(req, res) {
-  const id = Number(req.params.id);
-  const posicao = turmas.findIndex((t) => t.id === id);
-  if (posicao === -1) {
+export async function atualizar(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const existente = await prisma.turma.findUnique({ where: { id } });
+  if (!existente) {
     return res.status(404).json({ erro: 'Turma não encontrada' });
   }
+
   const dados = req.body ?? {};
   for (const campo of ['diaSemana', 'horario', 'instrutor']) {
     if (dados[campo] !== undefined && !String(dados[campo]).trim()) {
@@ -65,21 +78,29 @@ export function atualizar(req, res) {
   if (dados.vagas !== undefined && (!Number.isInteger(dados.vagas) || dados.vagas < 0)) {
     return res.status(400).json({ erro: 'O campo vagas deve ser um número inteiro maior ou igual a 0' });
   }
-  if (dados.modalidadeId !== undefined && !modalidades.some((m) => m.id === dados.modalidadeId)) {
+  if (dados.modalidadeId !== undefined && dados.modalidadeId !== null && !(await modalidadeExiste(dados.modalidadeId))) {
     return res.status(400).json({ erro: 'modalidadeId não corresponde a uma modalidade existente' });
   }
-  const atualizada = { ...turmas[posicao], ...dados, id };
-  turmas[posicao] = atualizada;
+
+  // Aceita só os campos que existem no model, em vez de espalhar o body inteiro
+  const { diaSemana, horario, instrutor, vagas, status, modalidadeId } = dados;
+  const atualizada = await prisma.turma.update({
+    where: { id },
+    data: { diaSemana, horario, instrutor, vagas, status, modalidadeId },
+  });
   res.json(atualizada);
 }
 
 // DELETE /api/turmas/:id
-export function excluir(req, res) {
-  const id = Number(req.params.id);
-  const posicao = turmas.findIndex((t) => t.id === id);
-  if (posicao === -1) {
+export async function excluir(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const existente = await prisma.turma.findUnique({ where: { id } });
+  if (!existente) {
     return res.status(404).json({ erro: 'Turma não encontrada' });
   }
-  turmas.splice(posicao, 1);
+
+  await prisma.turma.delete({ where: { id } });
   res.status(204).send();
 }

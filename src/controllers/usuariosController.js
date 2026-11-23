@@ -1,8 +1,13 @@
-// Controller: as regras de cada operação do recurso "usuarios".
-import { usuarios } from '../data/usuarios.js';
+// Controller: as regras de cada operação do recurso "usuarios". Os dados vêm do banco (Prisma).
+import { prisma } from '../lib/prisma.js';
 
-function agora() {
-  return new Date().toISOString().slice(0, 16).replace('T', ' ');
+function lerId(req, res) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ erro: 'O id precisa ser um número' });
+    return null;
+  }
+  return id;
 }
 
 // Nunca devolvemos a senha para o cliente
@@ -10,15 +15,29 @@ function publico({ senhaHash, ...resto }) {
   return resto;
 }
 
+// Procura outro usuário com o mesmo email, ignorando maiúsculas/minúsculas
+async function emailEmUso(email, ignorarId) {
+  const outro = await prisma.usuario.findFirst({
+    where: {
+      email: { equals: String(email), mode: 'insensitive' },
+      ...(ignorarId !== undefined && { id: { not: ignorarId } }),
+    },
+  });
+  return outro !== null;
+}
+
 // GET /api/usuarios
-export function listar(req, res) {
+export async function listar(req, res) {
+  const usuarios = await prisma.usuario.findMany({ orderBy: { id: 'asc' } });
   res.json(usuarios.map(publico));
 }
 
 // GET /api/usuarios/:id
-export function buscarPorId(req, res) {
-  const id = Number(req.params.id);
-  const usuario = usuarios.find((u) => u.id === id);
+export async function buscarPorId(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const usuario = await prisma.usuario.findUnique({ where: { id } });
   if (!usuario) {
     return res.status(404).json({ erro: 'Usuário não encontrado' });
   }
@@ -26,55 +45,64 @@ export function buscarPorId(req, res) {
 }
 
 // POST /api/usuarios
-export function criar(req, res) {
+export async function criar(req, res) {
   const { nome, email, senha } = req.body ?? {};
   if (!nome || !email || !senha) {
     return res.status(400).json({ erro: 'Os campos nome, email e senha são obrigatórios' });
   }
-  if (usuarios.some((u) => u.email.toLowerCase() === String(email).toLowerCase())) {
+  if (await emailEmUso(email)) {
     return res.status(409).json({ erro: 'Já existe um usuário com esse email' });
   }
-  const novoId = usuarios.length ? Math.max(...usuarios.map((u) => u.id)) + 1 : 1;
+
   // Ainda sem criptografia: o hash de verdade entra quando vier a autenticação
-  const novo = { id: novoId, nome, email, senhaHash: String(senha), criadoEm: agora() };
-  usuarios.push(novo);
+  const novo = await prisma.usuario.create({
+    data: { nome, email, senhaHash: String(senha) },
+  });
   res.status(201).json(publico(novo));
 }
 
 // PUT /api/usuarios/:id
-export function atualizar(req, res) {
-  const id = Number(req.params.id);
-  const posicao = usuarios.findIndex((u) => u.id === id);
-  if (posicao === -1) {
+export async function atualizar(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const existente = await prisma.usuario.findUnique({ where: { id } });
+  if (!existente) {
     return res.status(404).json({ erro: 'Usuário não encontrado' });
   }
-  const { senha, ...dados } = req.body ?? {};
-  for (const campo of ['nome', 'email']) {
-    if (dados[campo] !== undefined && !String(dados[campo]).trim()) {
+
+  const { nome, email, senha } = req.body ?? {};
+  for (const [campo, valor] of [['nome', nome], ['email', email]]) {
+    if (valor !== undefined && !String(valor).trim()) {
       return res.status(400).json({ erro: `O campo ${campo} não pode ficar vazio` });
     }
   }
-  if (
-    dados.email !== undefined &&
-    usuarios.some((u) => u.id !== id && u.email.toLowerCase() === String(dados.email).toLowerCase())
-  ) {
+  if (email !== undefined && (await emailEmUso(email, id))) {
     return res.status(409).json({ erro: 'Já existe um usuário com esse email' });
   }
-  const atualizado = { ...usuarios[posicao], ...dados, id };
-  if (senha !== undefined) atualizado.senhaHash = String(senha);
-  // senhaHash não pode ser sobrescrita direto pelo corpo
-  else atualizado.senhaHash = usuarios[posicao].senhaHash;
-  usuarios[posicao] = atualizado;
+
+  // senhaHash não pode ser sobrescrita direto pelo corpo: só via "senha"
+  const atualizado = await prisma.usuario.update({
+    where: { id },
+    data: {
+      nome,
+      email,
+      senhaHash: senha !== undefined ? String(senha) : undefined,
+    },
+  });
   res.json(publico(atualizado));
 }
 
 // DELETE /api/usuarios/:id
-export function excluir(req, res) {
-  const id = Number(req.params.id);
-  const posicao = usuarios.findIndex((u) => u.id === id);
-  if (posicao === -1) {
+export async function excluir(req, res) {
+  const id = lerId(req, res);
+  if (id === null) return;
+
+  const existente = await prisma.usuario.findUnique({ where: { id } });
+  if (!existente) {
     return res.status(404).json({ erro: 'Usuário não encontrado' });
   }
-  usuarios.splice(posicao, 1);
+
+  await prisma.usuario.delete({ where: { id } });
   res.status(204).send();
 }

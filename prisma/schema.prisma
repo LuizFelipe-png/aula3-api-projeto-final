@@ -25,15 +25,15 @@ model Modalidade {
 }
 
 model Turma {
-  id           Int        @id @default(autoincrement())
+  id           Int         @id @default(autoincrement())
   diaSemana    String
   horario      String
-  instrutor    String?
-  vagas        Int        @default(20)
-  status       String     @default("aberta")
-  modalidadeId Int
-  modalidade   Modalidade @relation(fields: [modalidadeId], references: [id])
-  criadoEm     DateTime   @default(now())
+  instrutor    String
+  vagas        Int         @default(10)
+  status       String      @default("ativa")
+  modalidadeId Int?
+  modalidade   Modalidade? @relation(fields: [modalidadeId], references: [id])
+  criadoEm     DateTime    @default(now())
 
   @@map("turmas")
-}   
+}
