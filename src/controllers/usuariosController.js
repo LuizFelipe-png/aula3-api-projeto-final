@@ -1,14 +1,7 @@
-// Controller: as regras de cada operação do recurso "usuarios". Os dados vêm do banco (Prisma).
+// Controller de usuarios: com erros padronizados.
 import { prisma } from '../lib/prisma.js';
-
-function lerId(req, res) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ erro: 'O id precisa ser um número' });
-    return null;
-  }
-  return id;
-}
+import { ErroApi } from '../erros.js';
+import { lerId } from '../validacao/turmaValidacao.js';
 
 // Nunca devolvemos a senha para o cliente
 function publico({ senhaHash, ...resto }) {
@@ -26,6 +19,14 @@ async function emailEmUso(email, ignorarId) {
   return outro !== null;
 }
 
+async function buscarOuFalhar(id) {
+  const usuario = await prisma.usuario.findUnique({ where: { id } });
+  if (!usuario) {
+    throw new ErroApi(404, 'Usuário não encontrado');
+  }
+  return usuario;
+}
+
 // GET /api/usuarios
 export async function listar(req, res) {
   const usuarios = await prisma.usuario.findMany({ orderBy: { id: 'asc' } });
@@ -34,59 +35,76 @@ export async function listar(req, res) {
 
 // GET /api/usuarios/:id
 export async function buscarPorId(req, res) {
-  const id = lerId(req, res);
-  if (id === null) return;
-
-  const usuario = await prisma.usuario.findUnique({ where: { id } });
-  if (!usuario) {
-    return res.status(404).json({ erro: 'Usuário não encontrado' });
-  }
+  const id = lerId(req.params.id);
+  const usuario = await buscarOuFalhar(id);
   res.json(publico(usuario));
 }
 
 // POST /api/usuarios
 export async function criar(req, res) {
   const { nome, email, senha } = req.body ?? {};
-  if (!nome || !email || !senha) {
-    return res.status(400).json({ erro: 'Os campos nome, email e senha são obrigatórios' });
+  const erros = [];
+
+  if (typeof nome !== 'string' || !nome.trim()) {
+    erros.push('nome é obrigatório e precisa ser um texto');
   }
-  if (await emailEmUso(email)) {
-    return res.status(409).json({ erro: 'Já existe um usuário com esse email' });
+  if (typeof email !== 'string' || !email.trim()) {
+    erros.push('email é obrigatório e precisa ser um texto');
+  }
+  if (typeof senha !== 'string' || !senha.trim()) {
+    erros.push('senha é obrigatória e precisa ser um texto');
   }
 
-  // Ainda sem criptografia: o hash de verdade entra quando vier a autenticação
+  if (erros.length > 0) {
+    throw new ErroApi(400, 'Dados inválidos', erros);
+  }
+
+  if (await emailEmUso(email.trim())) {
+    throw new ErroApi(409, 'Já existe um usuário com esse email');
+  }
+
+  // Ainda sem criptografia: o hash de verdade entra no Encontro 6
   const novo = await prisma.usuario.create({
-    data: { nome, email, senhaHash: String(senha) },
+    data: {
+      nome: nome.trim(),
+      email: email.trim(),
+      senhaHash: String(senha),
+    },
   });
   res.status(201).json(publico(novo));
 }
 
 // PUT /api/usuarios/:id
 export async function atualizar(req, res) {
-  const id = lerId(req, res);
-  if (id === null) return;
-
-  const existente = await prisma.usuario.findUnique({ where: { id } });
-  if (!existente) {
-    return res.status(404).json({ erro: 'Usuário não encontrado' });
-  }
+  const id = lerId(req.params.id);
+  await buscarOuFalhar(id);
 
   const { nome, email, senha } = req.body ?? {};
-  for (const [campo, valor] of [['nome', nome], ['email', email]]) {
-    if (valor !== undefined && !String(valor).trim()) {
-      return res.status(400).json({ erro: `O campo ${campo} não pode ficar vazio` });
-    }
+  const erros = [];
+
+  if (nome !== undefined && (typeof nome !== 'string' || !nome.trim())) {
+    erros.push('nome não pode ficar vazio');
   }
-  if (email !== undefined && (await emailEmUso(email, id))) {
-    return res.status(409).json({ erro: 'Já existe um usuário com esse email' });
+  if (email !== undefined && (typeof email !== 'string' || !email.trim())) {
+    erros.push('email não pode ficar vazio');
+  }
+  if (senha !== undefined && (typeof senha !== 'string' || !senha.trim())) {
+    erros.push('senha não pode ficar vazia');
   }
 
-  // senhaHash não pode ser sobrescrita direto pelo corpo: só via "senha"
+  if (erros.length > 0) {
+    throw new ErroApi(400, 'Dados inválidos', erros);
+  }
+
+  if (email !== undefined && (await emailEmUso(email.trim(), id))) {
+    throw new ErroApi(409, 'Já existe um usuário com esse email');
+  }
+
   const atualizado = await prisma.usuario.update({
     where: { id },
     data: {
-      nome,
-      email,
+      nome: nome !== undefined ? nome.trim() : undefined,
+      email: email !== undefined ? email.trim() : undefined,
       senhaHash: senha !== undefined ? String(senha) : undefined,
     },
   });
@@ -95,14 +113,8 @@ export async function atualizar(req, res) {
 
 // DELETE /api/usuarios/:id
 export async function excluir(req, res) {
-  const id = lerId(req, res);
-  if (id === null) return;
-
-  const existente = await prisma.usuario.findUnique({ where: { id } });
-  if (!existente) {
-    return res.status(404).json({ erro: 'Usuário não encontrado' });
-  }
-
+  const id = lerId(req.params.id);
+  await buscarOuFalhar(id);
   await prisma.usuario.delete({ where: { id } });
   res.status(204).send();
 }

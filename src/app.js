@@ -53,6 +53,10 @@ app.use((erro, req, res, next) => {
   if (erro.code === 'P2002') {
     return res.status(409).json({ erro: 'Já existe um registro com esse valor' });
   }
+  // Prisma: tentativa de excluir/alterar registro vinculado a outra tabela (Foreign Key)
+  if (erro.code === 'P2003') {
+    return res.status(409).json({ erro: 'Não é possível excluir este registro pois existem itens vinculados a ele' });
+  }
   console.error(erro);
   res.status(500).json({ erro: 'Erro interno no servidor' });
 });
