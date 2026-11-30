@@ -1,77 +1,61 @@
-// Controller: as regras de cada operação do recurso "modalidades". Os dados vêm do banco (Prisma).
+// Controller de modalidades (tabela de apoio): com erros padronizados.
 import { prisma } from '../lib/prisma.js';
+import { ErroApi } from '../erros.js';
+import { lerId } from '../validacao/turmaValidacao.js';
 
-function lerId(req, res) {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) {
-    res.status(400).json({ erro: 'O id precisa ser um número' });
-    return null;
+function validarNome(nome, obrigatorio) {
+  if (nome === undefined && !obrigatorio) return;
+  if (typeof nome !== 'string' || nome.trim() === '') {
+    throw new ErroApi(400, 'Dados inválidos', ['nome é obrigatório e precisa ser um texto']);
   }
-  return id;
+}
+
+async function buscarOuFalhar(id) {
+  const modalidade = await prisma.modalidade.findUnique({ where: { id } });
+  if (!modalidade) {
+    throw new ErroApi(404, 'Modalidade não encontrada');
+  }
+  return modalidade;
 }
 
 // GET /api/modalidades
 export async function listar(req, res) {
-  const modalidades = await prisma.modalidade.findMany({ orderBy: { id: 'asc' } });
+  const modalidades = await prisma.modalidade.findMany({ orderBy: { nome: 'asc' } });
   res.json(modalidades);
 }
 
 // GET /api/modalidades/:id
 export async function buscarPorId(req, res) {
-  const id = lerId(req, res);
-  if (id === null) return;
-
-  const modalidade = await prisma.modalidade.findUnique({ where: { id } });
-  if (!modalidade) {
-    return res.status(404).json({ erro: 'Modalidade não encontrada' });
-  }
+  const modalidade = await buscarOuFalhar(lerId(req.params.id));
   res.json(modalidade);
 }
 
 // POST /api/modalidades
 export async function criar(req, res) {
   const { nome } = req.body ?? {};
-  if (!nome || !String(nome).trim()) {
-    return res.status(400).json({ erro: 'O campo nome é obrigatório' });
-  }
-  const nova = await prisma.modalidade.create({
-    data: { nome: String(nome).trim() },
-  });
+  validarNome(nome, true);
+  // nome repetido: o banco recusa (@unique) e o app.js responde 409
+  const nova = await prisma.modalidade.create({ data: { nome: nome.trim() } });
   res.status(201).json(nova);
 }
 
 // PUT /api/modalidades/:id
 export async function atualizar(req, res) {
-  const id = lerId(req, res);
-  if (id === null) return;
-
-  const existente = await prisma.modalidade.findUnique({ where: { id } });
-  if (!existente) {
-    return res.status(404).json({ erro: 'Modalidade não encontrada' });
-  }
-
+  const id = lerId(req.params.id);
+  await buscarOuFalhar(id);
   const { nome } = req.body ?? {};
-  if (nome !== undefined && !String(nome).trim()) {
-    return res.status(400).json({ erro: 'O campo nome não pode ficar vazio' });
-  }
-
+  validarNome(nome, false);
   const atualizada = await prisma.modalidade.update({
     where: { id },
-    data: nome !== undefined ? { nome: String(nome).trim() } : {},
+    data: nome !== undefined ? { nome: nome.trim() } : {},
   });
   res.json(atualizada);
 }
 
 // DELETE /api/modalidades/:id
 export async function excluir(req, res) {
-  const id = lerId(req, res);
-  if (id === null) return;
-
-  const existente = await prisma.modalidade.findUnique({ where: { id } });
-  if (!existente) {
-    return res.status(404).json({ erro: 'Modalidade não encontrada' });
-  }
-
+  const id = lerId(req.params.id);
+  await buscarOuFalhar(id);
   await prisma.modalidade.delete({ where: { id } });
   res.status(204).send();
 }
