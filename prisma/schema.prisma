@@ -17,23 +17,25 @@ model Usuario {
 }
 
 model Modalidade {
-  id     Int     @id @default(autoincrement())
-  nome   String  @unique
-  turmas Turma[]
+  id        Int     @id @default(autoincrement())
+  nome      String  @unique
+  descricao String  @default("")
+  turmas    Turma[]
 
   @@map("modalidades")
 }
 
 model Turma {
-  id           Int         @id @default(autoincrement())
-  diaSemana    String
-  horario      String
-  instrutor    String
-  vagas        Int         @default(10)
-  status       String      @default("ativa")
-  modalidadeId Int?
-  modalidade   Modalidade? @relation(fields: [modalidadeId], references: [id])
-  criadoEm     DateTime    @default(now())
+  id            Int         @id @default(autoincrement())
+  nome          String
+  professor     String
+  dias_semana   String
+  horario       String
+  vagas         Int         @default(10)
+  nivel         String      @default("iniciante")
+  modalidade_id Int?
+  modalidade    Modalidade? @relation(fields: [modalidade_id], references: [id])
+  criadoEm      DateTime    @default(now())
 
   @@map("turmas")
 }

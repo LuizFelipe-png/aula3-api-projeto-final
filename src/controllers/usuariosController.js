@@ -1,14 +1,11 @@
-// Controller de usuarios: com erros padronizados.
 import { prisma } from '../lib/prisma.js';
 import { ErroApi } from '../erros.js';
 import { lerId } from '../validacao/turmaValidacao.js';
 
-// Nunca devolvemos a senha para o cliente
 function publico({ senhaHash, ...resto }) {
   return resto;
 }
 
-// Procura outro usuário com o mesmo email, ignorando maiúsculas/minúsculas
 async function emailEmUso(email, ignorarId) {
   const outro = await prisma.usuario.findFirst({
     where: {
@@ -27,20 +24,17 @@ async function buscarOuFalhar(id) {
   return usuario;
 }
 
-// GET /api/usuarios
 export async function listar(req, res) {
   const usuarios = await prisma.usuario.findMany({ orderBy: { id: 'asc' } });
   res.json(usuarios.map(publico));
 }
 
-// GET /api/usuarios/:id
 export async function buscarPorId(req, res) {
   const id = lerId(req.params.id);
   const usuario = await buscarOuFalhar(id);
   res.json(publico(usuario));
 }
 
-// POST /api/usuarios
 export async function criar(req, res) {
   const { nome, email, senha } = req.body ?? {};
   const erros = [];
@@ -63,7 +57,6 @@ export async function criar(req, res) {
     throw new ErroApi(409, 'Já existe um usuário com esse email');
   }
 
-  // Ainda sem criptografia: o hash de verdade entra no Encontro 6
   const novo = await prisma.usuario.create({
     data: {
       nome: nome.trim(),
@@ -74,7 +67,6 @@ export async function criar(req, res) {
   res.status(201).json(publico(novo));
 }
 
-// PUT /api/usuarios/:id
 export async function atualizar(req, res) {
   const id = lerId(req.params.id);
   await buscarOuFalhar(id);
@@ -111,7 +103,6 @@ export async function atualizar(req, res) {
   res.json(publico(atualizado));
 }
 
-// DELETE /api/usuarios/:id
 export async function excluir(req, res) {
   const id = lerId(req.params.id);
   await buscarOuFalhar(id);

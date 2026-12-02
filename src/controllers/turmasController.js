@@ -1,9 +1,7 @@
-// Controller de turmas: agora com validação, erros padronizados e a modalidade junto.
 import { prisma } from '../lib/prisma.js';
 import { ErroApi } from '../erros.js';
 import { validarTurma, lerId } from '../validacao/turmaValidacao.js';
 
-// traz os dados da modalidade junto com cada turma
 const incluir = { modalidade: true };
 
 async function buscarOuFalhar(id) {
@@ -22,19 +20,16 @@ async function conferirModalidade(modalidadeId) {
   }
 }
 
-// GET /api/turmas
 export async function listar(req, res) {
   const turmas = await prisma.turma.findMany({ include: incluir, orderBy: { id: 'asc' } });
   res.json(turmas);
 }
 
-// GET /api/turmas/:id
 export async function buscarPorId(req, res) {
   const turma = await buscarOuFalhar(lerId(req.params.id));
   res.json(turma);
 }
 
-// POST /api/turmas
 export async function criar(req, res) {
   const dados = req.body ?? {};
   validarTurma(dados);
@@ -53,7 +48,6 @@ export async function criar(req, res) {
   res.status(201).json(nova);
 }
 
-// PUT /api/turmas/:id
 export async function atualizar(req, res) {
   const id = lerId(req.params.id);
   await buscarOuFalhar(id);
@@ -75,7 +69,6 @@ export async function atualizar(req, res) {
   res.json(atualizada);
 }
 
-// DELETE /api/turmas/:id
 export async function excluir(req, res) {
   const id = lerId(req.params.id);
   await buscarOuFalhar(id);
