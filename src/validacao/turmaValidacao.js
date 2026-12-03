@@ -1,51 +1,74 @@
-// validacao/turmaValidacao.js: confere os dados antes de gravar no banco.
-// Junta todos os problemas numa lista e responde 400 com todos eles de uma vez.
 import { ErroApi } from '../erros.js';
 
-const STATUS_VALIDOS = ['ativa', 'lotada', 'cancelada'];
+const NIVEIS_VALIDOS = ['iniciante', 'intermediario', 'avancado'];
 
-// parcial = true no PUT: só confere os campos que chegaram
+function normalizarNivel(valor) {
+  return String(valor || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function lerId(valor) {
+  const id = Number(valor);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new ErroApi(400, 'ID inválido.');
+  }
+  return id;
+}
+
 export function validarTurma(dados, parcial = false) {
   const erros = [];
 
-  for (const campo of ['diaSemana', 'instrutor']) {
-    if (!parcial || dados[campo] !== undefined) {
-      if (typeof dados[campo] !== 'string' || dados[campo].trim() === '') {
-        erros.push(`${campo} é obrigatório e precisa ser um texto`);
-      }
+  if (!parcial || dados.nome !== undefined) {
+    if (!dados.nome || String(dados.nome).trim().length < 2) {
+      erros.push('O nome da turma é obrigatório.');
     }
   }
+
+  if (!parcial || dados.professor !== undefined) {
+    if (!dados.professor || String(dados.professor).trim().length < 2) {
+      erros.push('O nome do professor é obrigatório.');
+    }
+  }
+
+  if (!parcial || dados.dias_semana !== undefined) {
+    if (!dados.dias_semana || String(dados.dias_semana).trim().length < 2) {
+      erros.push('Os dias da semana são obrigatórios.');
+    }
+  }
+
   if (!parcial || dados.horario !== undefined) {
-    if (typeof dados.horario !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(dados.horario)) {
-      erros.push('horario é obrigatório e precisa estar no formato HH:MM, como 18:30');
+    if (!dados.horario || String(dados.horario).trim().length < 3) {
+      erros.push('O horário é obrigatório.');
     }
   }
-  if (dados.vagas !== undefined) {
-    if (!Number.isInteger(dados.vagas) || dados.vagas < 0) {
-      erros.push('vagas precisa ser um número inteiro (zero ou mais)');
+
+  if (!parcial || dados.vagas !== undefined) {
+    const vagas = Number(dados.vagas);
+    if (!Number.isInteger(vagas) || vagas <= 0) {
+      erros.push('O número de vagas deve ser maior que zero.');
     }
   }
-  if (dados.status !== undefined) {
-    if (!STATUS_VALIDOS.includes(dados.status)) {
-      erros.push(`status precisa ser: ${STATUS_VALIDOS.join(', ')}`);
+
+  if (!parcial || dados.modalidade_id !== undefined) {
+    const modalidadeId = Number(dados.modalidade_id);
+    if (!Number.isInteger(modalidadeId) || modalidadeId <= 0) {
+      erros.push('Selecione uma modalidade válida.');
     }
   }
-  if (dados.modalidadeId !== undefined && dados.modalidadeId !== null) {
-    if (!Number.isInteger(dados.modalidadeId) || dados.modalidadeId <= 0) {
-      erros.push('modalidadeId precisa ser um número inteiro');
+
+  if (dados.nivel !== undefined && dados.nivel !== '') {
+    const nivelNormalizado = normalizarNivel(dados.nivel);
+    if (!NIVEIS_VALIDOS.includes(nivelNormalizado)) {
+      erros.push('Nível inválido.');
+    } else {
+      dados.nivel = nivelNormalizado;
     }
   }
 
   if (erros.length > 0) {
-    throw new ErroApi(400, 'Dados inválidos', erros);
+    throw new ErroApi(400, erros[0]);
   }
-}
-
-// Converte o :id da rota em número. Se não for um inteiro positivo, responde 400.
-export function lerId(texto) {
-  const id = Number(texto);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new ErroApi(400, 'O id precisa ser um número inteiro positivo');
-  }
-  return id;
 }

@@ -14,9 +14,11 @@ async function buscarOuFalhar(id) {
 
 async function conferirModalidade(modalidadeId) {
   if (modalidadeId === undefined || modalidadeId === null) return;
-  const modalidade = await prisma.modalidade.findUnique({ where: { id: modalidadeId } });
+  const modalidade = await prisma.modalidade.findUnique({
+    where: { id: Number(modalidadeId) },
+  });
   if (!modalidade) {
-    throw new ErroApi(400, 'Dados inválidos', ['modalidadeId não existe']);
+    throw new ErroApi(400, 'Modalidade não encontrada.');
   }
 }
 
@@ -33,15 +35,18 @@ export async function buscarPorId(req, res) {
 export async function criar(req, res) {
   const dados = req.body ?? {};
   validarTurma(dados);
-  await conferirModalidade(dados.modalidadeId);
+  const modalidadeId = Number(dados.modalidade_id);
+  await conferirModalidade(modalidadeId);
+
   const nova = await prisma.turma.create({
     data: {
-      diaSemana: dados.diaSemana,
-      horario: dados.horario,
-      instrutor: dados.instrutor,
-      vagas: dados.vagas,
-      status: dados.status,
-      modalidadeId: dados.modalidadeId ?? null,
+      nome: String(dados.nome).trim(),
+      professor: String(dados.professor).trim(),
+      dias_semana: String(dados.dias_semana).trim(),
+      horario: String(dados.horario).trim(),
+      vagas: Number(dados.vagas),
+      nivel: dados.nivel || 'iniciante',
+      modalidade_id: modalidadeId,
     },
     include: incluir,
   });
@@ -53,17 +58,23 @@ export async function atualizar(req, res) {
   await buscarOuFalhar(id);
   const dados = req.body ?? {};
   validarTurma(dados, true);
-  await conferirModalidade(dados.modalidadeId);
+
+  if (dados.modalidade_id !== undefined) {
+    await conferirModalidade(dados.modalidade_id);
+  }
+
+  const dataAtualizacao = {};
+  if (dados.nome !== undefined) dataAtualizacao.nome = String(dados.nome).trim();
+  if (dados.professor !== undefined) dataAtualizacao.professor = String(dados.professor).trim();
+  if (dados.dias_semana !== undefined) dataAtualizacao.dias_semana = String(dados.dias_semana).trim();
+  if (dados.horario !== undefined) dataAtualizacao.horario = String(dados.horario).trim();
+  if (dados.vagas !== undefined) dataAtualizacao.vagas = Number(dados.vagas);
+  if (dados.nivel !== undefined) dataAtualizacao.nivel = dados.nivel;
+  if (dados.modalidade_id !== undefined) dataAtualizacao.modalidade_id = Number(dados.modalidade_id);
+
   const atualizada = await prisma.turma.update({
     where: { id },
-    data: {
-      diaSemana: dados.diaSemana,
-      horario: dados.horario,
-      instrutor: dados.instrutor,
-      vagas: dados.vagas,
-      status: dados.status,
-      modalidadeId: dados.modalidadeId,
-    },
+    data: dataAtualizacao,
     include: incluir,
   });
   res.json(atualizada);
