@@ -5,6 +5,8 @@ import { ErroApi } from '../erros.js';
 import { lerId } from '../validacao/turmaValidacao.js';
 
 const SEGREDO = process.env.JWT_SECRET || 'fitnex-chave-secreta-2026';
+const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_SENHA = 6;
 
 function publico({ senhaHash, ...resto }) {
   return resto;
@@ -46,11 +48,17 @@ export async function criar(req, res) {
   if (typeof nome !== 'string' || !nome.trim()) {
     erros.push('O nome é obrigatório.');
   }
+
   if (typeof email !== 'string' || !email.trim()) {
     erros.push('O e-mail é obrigatório.');
+  } else if (!REGEX_EMAIL.test(email.trim())) {
+    erros.push('Informe um e-mail válido.');
   }
+
   if (typeof senha !== 'string' || !senha.trim()) {
     erros.push('A senha é obrigatória.');
+  } else if (senha.length < MIN_SENHA) {
+    erros.push(`A senha deve ter no mínimo ${MIN_SENHA} caracteres.`);
   }
 
   if (erros.length > 0) {
@@ -113,11 +121,21 @@ export async function atualizar(req, res) {
   if (nome !== undefined && (typeof nome !== 'string' || !nome.trim())) {
     erros.push('O nome não pode ficar vazio.');
   }
-  if (email !== undefined && (typeof email !== 'string' || !email.trim())) {
-    erros.push('O e-mail não pode ficar vazio.');
+
+  if (email !== undefined) {
+    if (typeof email !== 'string' || !email.trim()) {
+      erros.push('O e-mail não pode ficar vazio.');
+    } else if (!REGEX_EMAIL.test(email.trim())) {
+      erros.push('Informe um e-mail válido.');
+    }
   }
-  if (senha !== undefined && (typeof senha !== 'string' || !senha.trim())) {
-    erros.push('A senha não pode ficar vazia.');
+
+  if (senha !== undefined) {
+    if (typeof senha !== 'string' || !senha.trim()) {
+      erros.push('A senha não pode ficar vazia.');
+    } else if (senha.length < MIN_SENHA) {
+      erros.push(`A senha deve ter no mínimo ${MIN_SENHA} caracteres.`);
+    }
   }
 
   if (erros.length > 0) {
