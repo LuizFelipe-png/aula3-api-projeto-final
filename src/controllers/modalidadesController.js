@@ -30,12 +30,15 @@ export async function buscarPorId(req, res) {
 
 // POST /api/modalidades
 export async function criar(req, res) {
-  const { nome } = req.body ?? {};
+  const { nome, descricao } = req.body ?? {};
   if (!nome || !String(nome).trim()) {
     return res.status(400).json({ erro: 'O campo nome é obrigatório' });
   }
   const nova = await prisma.modalidade.create({
-    data: { nome: String(nome).trim() },
+    data: {
+      nome: String(nome).trim(),
+      descricao: String(descricao ?? '').trim(),
+    },
   });
   res.status(201).json(nova);
 }
@@ -50,14 +53,18 @@ export async function atualizar(req, res) {
     return res.status(404).json({ erro: 'Modalidade não encontrada' });
   }
 
-  const { nome } = req.body ?? {};
+  const { nome, descricao } = req.body ?? {};
   if (nome !== undefined && !String(nome).trim()) {
     return res.status(400).json({ erro: 'O campo nome não pode ficar vazio' });
   }
 
+  const data = {};
+  if (nome !== undefined) data.nome = String(nome).trim();
+  if (descricao !== undefined) data.descricao = String(descricao).trim();
+
   const atualizada = await prisma.modalidade.update({
     where: { id },
-    data: nome !== undefined ? { nome: String(nome).trim() } : {},
+    data,
   });
   res.json(atualizada);
 }
