@@ -1,6 +1,10 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma.js';
 import { ErroApi } from '../erros.js';
 import { lerId } from '../validacao/turmaValidacao.js';
+
+const SEGREDO = process.env.JWT_SECRET || 'fitnex-chave-secreta-2026';
 
 function publico({ senhaHash, ...resto }) {
   return resto;
@@ -19,7 +23,7 @@ async function emailEmUso(email, ignorarId) {
 async function buscarOuFalhar(id) {
   const usuario = await prisma.usuario.findUnique({ where: { id } });
   if (!usuario) {
-    throw new ErroApi(404, 'Usuário não encontrado');
+    throw new ErroApi(404, 'Usuário não encontrado.');
   }
   return usuario;
 }
@@ -40,31 +44,63 @@ export async function criar(req, res) {
   const erros = [];
 
   if (typeof nome !== 'string' || !nome.trim()) {
-    erros.push('nome é obrigatório e precisa ser um texto');
+    erros.push('O nome é obrigatório.');
   }
   if (typeof email !== 'string' || !email.trim()) {
-    erros.push('email é obrigatório e precisa ser um texto');
+    erros.push('O e-mail é obrigatório.');
   }
   if (typeof senha !== 'string' || !senha.trim()) {
-    erros.push('senha é obrigatória e precisa ser um texto');
+    erros.push('A senha é obrigatória.');
   }
 
   if (erros.length > 0) {
-    throw new ErroApi(400, 'Dados inválidos', erros);
+    throw new ErroApi(400, erros[0], erros);
   }
 
-  if (await emailEmUso(email.trim())) {
-    throw new ErroApi(409, 'Já existe um usuário com esse email');
+  const emailLimpo = email.trim().toLowerCase();
+  if (await emailEmUso(emailLimpo)) {
+    throw new ErroApi(409, 'Já existe um usuário com esse e-mail.');
   }
+
+  const senhaHash = await bcrypt.hash(String(senha), 10);
 
   const novo = await prisma.usuario.create({
     data: {
       nome: nome.trim(),
-      email: email.trim(),
-      senhaHash: String(senha),
+      email: emailLimpo,
+      senhaHash,
     },
   });
   res.status(201).json(publico(novo));
+}
+
+export async function login(req, res) {
+  const { email, senha } = req.body ?? {};
+
+  if (typeof email !== 'string' || !email.trim() || typeof senha !== 'string' || !senha) {
+    throw new ErroApi(400, 'Preencha e-mail e senha.');
+  }
+
+  const usuario = await prisma.usuario.findFirst({
+    where: { email: { equals: email.trim(), mode: 'insensitive' } },
+  });
+
+  if (!usuario) {
+    throw new ErroApi(401, 'E-mail ou senha incorretos.');
+  }
+
+  const senhaConfere = await bcrypt.compare(senha, usuario.senhaHash);
+  if (!senhaConfere) {
+    throw new ErroApi(401, 'E-mail ou senha incorretos.');
+  }
+
+  const token = jwt.sign(
+    { id: usuario.id, nome: usuario.nome, email: usuario.email },
+    SEGREDO,
+    { expiresIn: '8h' }
+  );
+
+  res.json({ token, nome: usuario.nome });
 }
 
 export async function atualizar(req, res) {
@@ -75,29 +111,29 @@ export async function atualizar(req, res) {
   const erros = [];
 
   if (nome !== undefined && (typeof nome !== 'string' || !nome.trim())) {
-    erros.push('nome não pode ficar vazio');
+    erros.push('O nome não pode ficar vazio.');
   }
   if (email !== undefined && (typeof email !== 'string' || !email.trim())) {
-    erros.push('email não pode ficar vazio');
+    erros.push('O e-mail não pode ficar vazio.');
   }
   if (senha !== undefined && (typeof senha !== 'string' || !senha.trim())) {
-    erros.push('senha não pode ficar vazia');
+    erros.push('A senha não pode ficar vazia.');
   }
 
   if (erros.length > 0) {
-    throw new ErroApi(400, 'Dados inválidos', erros);
+    throw new ErroApi(400, erros[0], erros);
   }
 
   if (email !== undefined && (await emailEmUso(email.trim(), id))) {
-    throw new ErroApi(409, 'Já existe um usuário com esse email');
+    throw new ErroApi(409, 'Já existe um usuário com esse e-mail.');
   }
 
   const atualizado = await prisma.usuario.update({
     where: { id },
     data: {
       nome: nome !== undefined ? nome.trim() : undefined,
-      email: email !== undefined ? email.trim() : undefined,
-      senhaHash: senha !== undefined ? String(senha) : undefined,
+      email: email !== undefined ? email.trim().toLowerCase() : undefined,
+      senhaHash: senha !== undefined ? await bcrypt.hash(String(senha), 10) : undefined,
     },
   });
   res.json(publico(atualizado));
