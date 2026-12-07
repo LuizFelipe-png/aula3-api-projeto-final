@@ -6,6 +6,16 @@ API REST para gestão de academia: organiza modalidades, turmas e usuários (alu
 
 Neste repositório: **Code > Codespaces > Create codespace on main** (ou abra o codespace que já existe).
 
+## Links
+
+| Projeto | Link |
+|---|---|
+| Front-end (Vercel) | https://fitnex-gestao.vercel.app/ |
+| API (Render) | https://aula3-api-projeto-final.onrender.com |
+| Repositório do front-end | https://github.com/LuizFelipe-png/fitnex-gestao |
+
+> A API está no plano gratuito do Render: se ficar um tempo sem uso, a primeira requisição pode demorar cerca de 1 minuto para responder.
+
 ## Como rodar
 
 ```bash
